@@ -3170,3 +3170,26 @@ def test_convert_to_messages_lc_envelope_partial_shape_not_matched() -> None:
     # and dict `kwargs` too. Without all four, we fall through.
     with pytest.raises(ValueError, match="MESSAGE_COERCION_FAILURE"):
         convert_to_messages([{"lc": 1, "content": "missing other fields"}])
+
+
+def test_convert_to_openai_messages_audio() -> None:
+    """Test that audio in additional_kwargs is preserved in OpenAI messages."""
+    audio_data = {
+        "id": "audio_abc123",
+        "data": "base64data",
+        "format": "wav",
+        "transcript": "Hello world",
+    }
+    message = AIMessage(content="Hello", additional_kwargs={"audio": audio_data})
+    result = convert_to_openai_messages([message])
+    assert result[0]["audio"] == audio_data
+    assert result[0]["audio"]["id"] == "audio_abc123"
+
+    # Test single message overload
+    single_result = convert_to_openai_messages(message)
+    assert single_result["audio"] == audio_data
+
+    # Test that messages without audio don't have the key
+    plain_msg = AIMessage(content="Hello")
+    plain_result = convert_to_openai_messages([plain_msg])
+    assert "audio" not in plain_result[0]

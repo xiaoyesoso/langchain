@@ -1673,6 +1673,8 @@ def convert_to_openai_messages(
             oai_msg["tool_calls"] = _convert_to_openai_tool_calls(message.tool_calls)
         if message.additional_kwargs.get("refusal"):
             oai_msg["refusal"] = message.additional_kwargs["refusal"]
+        if audio := message.additional_kwargs.get("audio"):
+            oai_msg["audio"] = audio
         if isinstance(message, ToolMessage):
             oai_msg["tool_call_id"] = message.tool_call_id
         if include_id and message.id:
