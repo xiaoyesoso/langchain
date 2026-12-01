@@ -813,6 +813,11 @@ def convert_to_messages(
 
     if isinstance(messages, PromptValue):
         return messages.to_messages()
+    if isinstance(messages, (BaseMessage, dict, str)):
+        # Treat a single message representation as a one-element list
+        # rather than iterating over its contents (e.g., characters of
+        # a string, keys of a dict).
+        return [_convert_to_message(messages)]
     return [_convert_to_message(m) for m in messages]
 
 
