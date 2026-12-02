@@ -1,11 +1,33 @@
 """Print information about the system and langchain packages for debugging purposes."""
 
-import pkgutil
 import platform
 import re
 import sys
 from collections.abc import Sequence
-from importlib import metadata, util
+from importlib import metadata
+
+
+def _installed_distributions() -> dict[str, str]:
+    """Map canonical distribution names to importable (underscored) package names.
+
+    Keyed by canonical name so that case variants are deduplicated.
+    """
+    distributions: dict[str, str] = {}
+    for dist in metadata.distributions():
+        name = dist.metadata["Name"]
+        if name:
+            distributions.setdefault(
+                re.sub(r"[-_.]+", "-", name).lower(), name.replace("-", "_")
+            )
+    return dict(sorted(distributions.items(), key=lambda item: item[1].lower()))
+
+
+def _package_version(pkg: str) -> str | None:
+    """Return the installed version of a distribution, or None if not found."""
+    try:
+        return metadata.version(pkg)
+    except Exception:
+        return None
 
 
 def _get_sub_deps(packages: Sequence[str]) -> list[str]:
@@ -39,28 +61,25 @@ def print_sys_info(*, additional_pkgs: Sequence[str] = ()) -> None:
     Args:
         additional_pkgs: Additional packages to include in the output.
     """
-    # Packages that do not start with "langchain" prefix.
+    # Packages that do not start with "langchain" or "langgraph".
     other_langchain_packages = [
         "langsmith",
         "deepagents",
-        "deepagents-cli",
+        "deepagents_cli",
     ]
 
-    langchain_pkgs = [
-        name for _, name, _ in pkgutil.iter_modules() if name.startswith("langchain")
-    ]
-
-    langgraph_pkgs = [
-        name for _, name, _ in pkgutil.iter_modules() if name.startswith("langgraph")
+    # Look at installed distributions rather than ``pkgutil.iter_modules()``:
+    # namespace packages such as ``langgraph`` have no ``__init__.py`` and are
+    # skipped by ``iter_modules``.
+    installed = _installed_distributions()
+    prefix_pkgs = [
+        name
+        for key, name in installed.items()
+        if key.startswith(("langchain", "langgraph"))
     ]
 
     all_packages = sorted(
-        set(
-            langchain_pkgs
-            + langgraph_pkgs
-            + other_langchain_packages
-            + list(additional_pkgs)
-        )
+        set(prefix_pkgs + other_langchain_packages + list(additional_pkgs))
     )
 
     # Always surface these packages to the top
@@ -91,23 +110,11 @@ def print_sys_info(*, additional_pkgs: Sequence[str] = ()) -> None:
     not_installed = []
 
     for pkg in all_packages:
-        try:
-            found_package = util.find_spec(pkg)
-        except Exception:
-            found_package = None
-        if found_package is None:
+        package_version = _package_version(pkg)
+        if package_version is None:
             not_installed.append(pkg)
             continue
-
-        # Package version
-        try:
-            package_version = metadata.version(pkg)
-        except Exception:
-            package_version = None
-
-        # Print package with version
-        if package_version is not None:
-            print(f"> {pkg}: {package_version}")
+        print(f"> {pkg}: {package_version}")
 
     if not_installed:
         print()
@@ -124,11 +131,7 @@ def print_sys_info(*, additional_pkgs: Sequence[str] = ()) -> None:
         print("------------------")
 
         for dep in sub_dependencies:
-            try:
-                dep_version = metadata.version(dep)
-            except Exception:
-                dep_version = None
-
+            dep_version = _package_version(dep)
             if dep_version is not None:
                 print(f"> {dep}: {dep_version}")
 
