@@ -24,6 +24,7 @@ from typing import (
     Literal,
     ParamSpec,
     Protocol,
+    TypeGuard,
     TypeVar,
     cast,
     overload,
@@ -1011,6 +1012,11 @@ def filter_messages(
     return filtered
 
 
+def _is_complete_ai_message(message: BaseMessage) -> TypeGuard[AIMessage]:
+    """Whether `message` is a fully-formed `AIMessage` rather than a chunk."""
+    return isinstance(message, AIMessage) and not isinstance(message, AIMessageChunk)
+
+
 @_runnable_support
 def merge_message_runs(
     messages: Iterable[MessageLikeRepresentation] | PromptValue,
@@ -1136,7 +1142,22 @@ def merge_message_runs(
                 and curr_chunk.content
             ):
                 last_chunk.content += chunk_separator
-            merged.append(_chunk_to_msg(last_chunk + curr_chunk))
+            merged_msg = _chunk_to_msg(last_chunk + curr_chunk)
+            # Tool calls on complete messages are already parsed. Adding the
+            # chunks re-derives them from `tool_call_chunks` with a *partial*
+            # JSON parser, which can turn invalid tool calls into valid ones
+            # (e.g. truncated args become `args={}`). Keep the originals.
+            if (
+                isinstance(merged_msg, AIMessage)
+                and _is_complete_ai_message(last)
+                and _is_complete_ai_message(msg)
+            ):
+                merged_msg.tool_calls = [*last.tool_calls, *msg.tool_calls]
+                merged_msg.invalid_tool_calls = [
+                    *last.invalid_tool_calls,
+                    *msg.invalid_tool_calls,
+                ]
+            merged.append(merged_msg)
     return merged
 
 

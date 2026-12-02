@@ -139,6 +139,78 @@ def test_merge_messages_tool_messages() -> None:
     assert messages == messages_model_copy
 
 
+def test_merge_message_runs_preserves_invalid_tool_calls() -> None:
+    """Invalid tool calls must not be dropped or "upgraded" to valid ones.
+
+    Args of invalid tool calls are not valid JSON, so re-parsing them with the
+    partial JSON parser used for streaming chunks would turn them into valid
+    tool calls with empty (or partial) args.
+    """
+    invalid_calls = [
+        {
+            "name": "foo",
+            "args": '{"a": ',  # truncated JSON
+            "id": "call_1",
+            "error": None,
+            "type": "invalid_tool_call",
+        },
+        {
+            "name": None,  # missing name
+            "args": '{"a": 1}',
+            "id": "call_2",
+            "error": None,
+            "type": "invalid_tool_call",
+        },
+    ]
+    messages = [
+        AIMessage(
+            content="",
+            invalid_tool_calls=[invalid_calls[0]],
+        ),
+        AIMessage(
+            content="",
+            invalid_tool_calls=[invalid_calls[1]],
+        ),
+    ]
+    messages_model_copy = [m.model_copy(deep=True) for m in messages]
+
+    actual = merge_message_runs(messages)
+
+    assert len(actual) == 1
+    assert actual[0].tool_calls == []
+    assert actual[0].invalid_tool_calls == invalid_calls
+    assert messages == messages_model_copy
+
+
+def test_merge_message_runs_preserves_tool_calls() -> None:
+    """Valid and invalid tool calls are kept as-is (and in order) when merging."""
+    tool_calls: list[ToolCall] = [
+        {"name": "foo", "args": {"a": 1}, "id": "call_1", "type": "tool_call"}
+    ]
+    invalid_tool_calls = [
+        {
+            "name": "bar",
+            "args": "[1, 2]",
+            "id": "call_2",
+            "error": None,
+            "type": "invalid_tool_call",
+        }
+    ]
+    messages = [
+        AIMessage(content="Hello", tool_calls=tool_calls),
+        AIMessage(content=" world", invalid_tool_calls=invalid_tool_calls),
+    ]
+    messages_model_copy = [m.model_copy(deep=True) for m in messages]
+
+    actual = merge_message_runs(messages)
+
+    assert len(actual) == 1
+    assert actual[0].content == "Hello\n world"
+    assert actual[0].tool_calls == tool_calls
+    assert actual[0].invalid_tool_calls == invalid_tool_calls
+    assert messages == messages_model_copy
+
+
 class FilterFields(TypedDict):
     include_names: NotRequired[Sequence[str]]
     exclude_names: NotRequired[Sequence[str]]
