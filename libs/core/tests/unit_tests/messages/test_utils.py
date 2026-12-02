@@ -1564,6 +1564,52 @@ def test_count_tokens_approximately_tool_calls() -> None:
     assert count_tokens_approximately(messages) == 29
 
 
+def test_count_tokens_approximately_invalid_tool_calls() -> None:
+    """Invalid tool calls keep the raw (unparsed) args and must be counted."""
+    invalid_tool_calls = [
+        {
+            "name": "test_tool",
+            "args": '{"foo": "bar"',  # truncated JSON
+            "id": "1",
+            "error": None,
+            "type": "invalid_tool_call",
+        }
+    ]
+    # same payload as a valid tool call -> 79 chars + 9 role chars -> 22 + 3 = 25
+    messages = [
+        AIMessage(
+            content="",
+            tool_calls=[{"name": "test_tool", "args": {"foo": "bar"}, "id": "1"}],
+        ),
+        HumanMessage(content="Regular message"),
+    ]
+    expected = count_tokens_approximately(messages)
+    # invalid tool calls carry the raw args string (1 char longer than the
+    # parsed dict repr), so the count must not be smaller than that
+    messages = [
+        AIMessage(content="", invalid_tool_calls=invalid_tool_calls),
+        HumanMessage(content="Regular message"),
+    ]
+    actual = count_tokens_approximately(messages)
+    assert actual >= expected
+    # a message whose only content is a (large) invalid tool call is not ~0 tokens
+    big = AIMessage(
+        content="",
+        invalid_tool_calls=[{**invalid_tool_calls[0], "args": "x" * 10_000}],
+    )
+    assert count_tokens_approximately([big]) > 1000
+
+
+def test_count_tokens_approximately_legacy_function_call() -> None:
+    """Legacy `additional_kwargs['function_call']` must be counted like tool calls."""
+    function_call = {"name": "test_tool", "arguments": '{"foo": "bar"}'}
+    messages = [
+        AIMessage(content="", additional_kwargs={"function_call": function_call})
+    ]
+    # function_call list repr -> 54 chars + 9 role chars -> 16 + 3 = 19 tokens
+    assert count_tokens_approximately(messages) == 19
+
+
 def test_count_tokens_approximately_custom_token_length() -> None:
     messages = [
         # 11 chars + 4 role chars -> (4 tokens of length 4 / 8 tokens of length 2) + 3

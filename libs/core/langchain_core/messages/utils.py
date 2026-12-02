@@ -2385,10 +2385,18 @@ def count_tokens_approximately(
             isinstance(message, AIMessage)
             # exclude Anthropic format as tool calls are already included in the content
             and not isinstance(message.content, list)
-            and message.tool_calls
         ):
-            tool_calls_content = repr(message.tool_calls)
-            message_chars += len(tool_calls_content)
+            # Tool calls are not part of `content`. Invalid tool calls keep the raw
+            # (unparsed) args string and the legacy `function_call` lives in
+            # `additional_kwargs`, so both must be counted explicitly as well.
+            tool_calls_content = [
+                *message.tool_calls,
+                *message.invalid_tool_calls,
+            ]
+            if function_call := message.additional_kwargs.get("function_call"):
+                tool_calls_content.append(function_call)
+            if tool_calls_content:
+                message_chars += len(repr(tool_calls_content))
 
         if isinstance(message, ToolMessage):
             message_chars += len(message.tool_call_id)
