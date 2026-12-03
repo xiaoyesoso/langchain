@@ -1321,6 +1321,23 @@ def test_handle_openai_responses_blocks() -> None:
     assert result["tool_calls"] == [expected_tool_call]
 
 
+def test_function_call_block_missing_keys_error_message() -> None:
+    """Error message should reference 'function_call', not 'tool_use'."""
+    message = AIMessage(
+        content=[
+            {
+                "type": "function_call",
+                "name": "multiply",
+                "arguments": '{"x":5,"y":4}',
+                # Missing required "call_id" key
+            }
+        ]
+    )
+    with pytest.raises(ValueError, match="'function_call'") as exc_info:
+        convert_to_openai_messages(message)
+    assert "'tool_use'" not in str(exc_info.value)
+
+
 def test_convert_to_openai_messages_empty_message() -> None:
     result = convert_to_openai_messages(HumanMessage(content=""))
     assert result == {"role": "user", "content": ""}
