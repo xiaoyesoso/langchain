@@ -188,6 +188,9 @@ class IsLocalDict(ast.NodeVisitor):
         ):
             # we've found a subscript access on the name we're looking for
             self.keys.add(node.slice.value)
+        # Recurse so nested subscripts (e.g. x["a"]["k"]) and subscripts
+        # inside other expressions are still visited.
+        self.generic_visit(node)
 
     @override
     def visit_Call(self, node: ast.Call) -> None:
@@ -207,6 +210,9 @@ class IsLocalDict(ast.NodeVisitor):
         ):
             # we've found a .get() call on the name we're looking for
             self.keys.add(node.args[0].value)
+        # Recurse so subscripts inside call arguments (e.g. helper(x["a"]))
+        # and chained .get() calls are still visited.
+        self.generic_visit(node)
 
 
 class IsFunctionArgDict(ast.NodeVisitor):

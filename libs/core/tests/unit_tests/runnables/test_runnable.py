@@ -684,6 +684,66 @@ def test_lambda_schemas(snapshot: SnapshotAssertion) -> None:
         ) == snapshot(name="schema8")
 
 
+def test_lambda_schemas_nested_and_call_args() -> None:
+    """Regression test for #42110.
+
+    IsLocalDict must recurse into child nodes so that dict keys accessed
+    inside call arguments and nested subscripts are included in the
+    inferred input schema.
+    """
+
+    def helper(a, b):  # type: ignore[no-untyped-def] # noqa: ANN001,ANN202
+        return a + b
+
+    def with_call_args(x):  # type: ignore[no-untyped-def] # noqa: ANN001,ANN202
+        return helper(x["name"], x["greeting"])
+
+    assert _normalize_schema(
+        RunnableLambda(with_call_args).get_input_jsonschema()
+    ) == _normalize_schema(
+        {
+            "title": "with_call_args_input",
+            "type": "object",
+            "properties": {
+                "greeting": {"title": "Greeting"},
+                "name": {"title": "Name"},
+            },
+            "required": ["greeting", "name"],
+        }
+    )
+
+    def with_nested_subscript(x):  # type: ignore[no-untyped-def] # noqa: ANN001,ANN202
+        return str(x["config"]["timeout"])
+
+    assert _normalize_schema(
+        RunnableLambda(with_nested_subscript).get_input_jsonschema()
+    ) == _normalize_schema(
+        {
+            "title": "with_nested_subscript_input",
+            "type": "object",
+            "properties": {"config": {"title": "Config"}},
+            "required": ["config"],
+        }
+    )
+
+    def with_get_in_call_args(x):  # type: ignore[no-untyped-def] # noqa: ANN001,ANN202
+        return helper(x.get("name", ""), x.get("greeting", ""))
+
+    assert _normalize_schema(
+        RunnableLambda(with_get_in_call_args).get_input_jsonschema()
+    ) == _normalize_schema(
+        {
+            "title": "with_get_in_call_args_input",
+            "type": "object",
+            "properties": {
+                "greeting": {"title": "Greeting"},
+                "name": {"title": "Name"},
+            },
+            "required": ["greeting", "name"],
+        }
+    )
+
+
 def test_with_types_with_type_generics() -> None:
     """Verify that with_types works if we use things like list[int]."""
 
