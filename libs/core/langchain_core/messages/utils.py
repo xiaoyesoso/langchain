@@ -2153,7 +2153,15 @@ def _last_max_tokens(
     if system_message:
         result = [system_message, *result]
 
-    return result
+    # Remove orphaned ToolMessages from the start of the trimmed messages.
+    # When the token limit cuts between an AIMessage that initiated a tool call
+    # and the corresponding ToolMessage, the ToolMessage ends up at the start
+    # of the result with no preceding AIMessage. Most chat model APIs reject
+    # orphaned tool messages, so we strip them.
+    start = 1 if system_message else 0
+    while start < len(result) and isinstance(result[start], ToolMessage):
+        start += 1
+    return result[:1] + result[start:] if system_message else result[start:]
 
 
 _MSG_CHUNK_MAP: dict[type[BaseMessage], type[BaseMessageChunk]] = {

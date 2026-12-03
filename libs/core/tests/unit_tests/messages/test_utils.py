@@ -3170,3 +3170,120 @@ def test_convert_to_messages_lc_envelope_partial_shape_not_matched() -> None:
     # and dict `kwargs` too. Without all four, we fall through.
     with pytest.raises(ValueError, match="MESSAGE_COERCION_FAILURE"):
         convert_to_messages([{"lc": 1, "content": "missing other fields"}])
+
+
+def test_trim_messages_removes_orphaned_tool_message() -> None:
+    """Trimming should not leave a ToolMessage without its originating AIMessage."""
+    messages = [
+        HumanMessage("What's the weather?"),
+        AIMessage(
+            "",
+            tool_calls=[
+                {
+                    "name": "get_weather",
+                    "args": {"city": "NYC"},
+                    "id": "tc1",
+                    "type": "tool_call",
+                }
+            ],
+        ),
+        ToolMessage("Sunny, 72F", tool_call_id="tc1", name="get_weather"),
+        AIMessage("The weather in NYC is sunny and 72F."),
+        HumanMessage("And in LA?"),
+        AIMessage(
+            "",
+            tool_calls=[
+                {
+                    "name": "get_weather",
+                    "args": {"city": "LA"},
+                    "id": "tc2",
+                    "type": "tool_call",
+                }
+            ],
+        ),
+        ToolMessage("Cloudy, 65F", tool_call_id="tc2", name="get_weather"),
+        AIMessage("The weather in LA is cloudy and 65F."),
+    ]
+    # With a small token budget, the AIMessage with tool_calls for tc2 is
+    # trimmed but the ToolMessage for tc2 would be kept without the fix.
+    result = trim_messages(
+        messages,
+        max_tokens=50,
+        token_counter=count_tokens_approximately,
+        strategy="last",
+    )
+    assert not any(isinstance(m, ToolMessage) for m in result), (
+        "Orphaned ToolMessage should have been removed"
+    )
+
+
+def test_trim_messages_removes_orphaned_tool_message_with_system() -> None:
+    """Orphaned ToolMessages should be removed even with include_system=True."""
+    messages = [
+        SystemMessage("You are a helpful assistant."),
+        HumanMessage("What's the weather?"),
+        AIMessage(
+            "",
+            tool_calls=[
+                {
+                    "name": "get_weather",
+                    "args": {"city": "NYC"},
+                    "id": "tc1",
+                    "type": "tool_call",
+                }
+            ],
+        ),
+        ToolMessage("Sunny", tool_call_id="tc1", name="get_weather"),
+        AIMessage("It's sunny in NYC."),
+        HumanMessage("Thanks!"),
+    ]
+    result = trim_messages(
+        messages,
+        max_tokens=60,
+        token_counter=count_tokens_approximately,
+        strategy="last",
+        include_system=True,
+    )
+    # SystemMessage should be preserved
+    assert len(result) > 0
+    assert isinstance(result[0], SystemMessage)
+    # No orphaned ToolMessages after system message
+    for m in result[1:]:
+        assert not isinstance(m, ToolMessage), (
+            "Orphaned ToolMessage after SystemMessage should have been removed"
+        )
+
+
+def test_trim_messages_keeps_paired_tool_message() -> None:
+    """A ToolMessage with its preceding AIMessage should be kept."""
+    messages = [
+        HumanMessage("Use the tool"),
+        AIMessage(
+            "",
+            tool_calls=[
+                {
+                    "name": "echo",
+                    "args": {"text": "hi"},
+                    "id": "tc1",
+                    "type": "tool_call",
+                }
+            ],
+        ),
+        ToolMessage("hi", tool_call_id="tc1", name="echo"),
+        AIMessage("Done!"),
+    ]
+    result = trim_messages(
+        messages,
+        max_tokens=200,
+        token_counter=count_tokens_approximately,
+        strategy="last",
+    )
+    # All messages should be kept since they fit within the token budget
+    assert len(result) == 4
+    # ToolMessage should be present with its preceding AIMessage
+    tool_msg_indices = [i for i, m in enumerate(result) if isinstance(m, ToolMessage)]
+    for idx in tool_msg_indices:
+        assert idx > 0
+        prev = result[idx - 1]
+        assert isinstance(prev, AIMessage)
+        assert any(tc.get("id") == result[idx].tool_call_id for tc in prev.tool_calls)
