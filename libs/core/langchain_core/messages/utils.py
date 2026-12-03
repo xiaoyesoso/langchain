@@ -466,13 +466,15 @@ def get_buffer_string(
 
             # Check if this is an AIMessage with tool calls
             has_tool_calls = isinstance(m, AIMessage) and m.tool_calls
+            has_invalid_tool_calls = isinstance(m, AIMessage) and m.invalid_tool_calls
             has_function_call = (
                 isinstance(m, AIMessage)
                 and not m.tool_calls
+                and not m.invalid_tool_calls
                 and "function_call" in m.additional_kwargs
             )
 
-            if has_tool_calls or has_function_call:
+            if has_tool_calls or has_function_call or has_invalid_tool_calls:
                 # Use nested structure for AI messages with tool calls
                 # Type narrowing: at this point m is AIMessage (verified above)
                 ai_msg = cast("AIMessage", m)
@@ -491,7 +493,18 @@ def get_buffer_string(
                             f"  <tool_call id={tc_id} name={tc_name}>"
                             f"{tc_args}</tool_call>"
                         )
-                elif has_function_call:
+                if has_invalid_tool_calls:
+                    for itc in ai_msg.invalid_tool_calls:
+                        itc_id = quoteattr(_display_tool_call_id(itc.get("id") or ""))
+                        itc_name = quoteattr(str(itc.get("name") or ""))
+                        itc_args = escape(str(itc.get("args", "")))
+                        itc_error = escape(str(itc.get("error", "")))
+                        parts.append(
+                            f"  <invalid_tool_call id={itc_id}"
+                            f" name={itc_name} error={quoteattr(itc_error)}"
+                            f">{itc_args}</invalid_tool_call>"
+                        )
+                if not has_tool_calls and has_function_call:
                     fc = ai_msg.additional_kwargs["function_call"]
                     fc_name = quoteattr(str(fc.get("name") or ""))
                     fc_args = escape(str(fc.get("arguments") or "{}"))
@@ -514,6 +527,8 @@ def get_buffer_string(
             if isinstance(m, AIMessage):
                 if m.tool_calls:
                     tool_info = str(m.tool_calls)
+                elif m.invalid_tool_calls:
+                    tool_info = str(m.invalid_tool_calls)
                 elif "function_call" in m.additional_kwargs:
                     # Legacy behavior assumes only one function call per message
                     tool_info = str(m.additional_kwargs["function_call"])

@@ -1923,6 +1923,79 @@ def test_convert_to_openai_messages_reasoning_content() -> None:
 # Tests for get_buffer_string XML format
 
 
+def test_get_buffer_string_with_invalid_tool_calls() -> None:
+    """Test `get_buffer_string` renders `invalid_tool_calls` in text format."""
+    messages = [
+        AIMessage(
+            content="Let me search for that.",
+            invalid_tool_calls=[
+                {
+                    "name": "search",
+                    "args": "invalid json {",
+                    "id": "call_1",
+                    "error": "Invalid JSON",
+                    "type": "invalid_tool_call",
+                }
+            ],
+        ),
+    ]
+    result = get_buffer_string(messages)
+    assert "AI: Let me search for that." in result
+    assert "search" in result
+    assert "invalid" in result.lower()
+
+
+def test_get_buffer_string_xml_invalid_tool_calls() -> None:
+    """Test `get_buffer_string` renders `invalid_tool_calls` in XML format."""
+    messages = [
+        AIMessage(
+            content="Let me search for that.",
+            invalid_tool_calls=[
+                {
+                    "name": "search",
+                    "args": "invalid json {",
+                    "id": "call_1",
+                    "error": "Invalid JSON",
+                    "type": "invalid_tool_call",
+                }
+            ],
+        ),
+    ]
+    result = get_buffer_string(messages, format="xml")
+    assert '<message type="ai">' in result
+    assert "<content>Let me search for that.</content>" in result
+    assert "<invalid_tool_call" in result
+    assert 'id="call_1"' in result
+    assert 'name="search"' in result
+    assert "Invalid JSON" in result
+
+
+def test_get_buffer_string_xml_mixed_valid_and_invalid_tool_calls() -> None:
+    """Test `get_buffer_string` renders both valid and invalid tool calls."""
+    messages = [
+        AIMessage(
+            content="",
+            tool_calls=[
+                {"name": "calc", "args": {"x": 1}, "id": "call_2", "type": "tool_call"}
+            ],
+            invalid_tool_calls=[
+                {
+                    "name": "search",
+                    "args": "bad",
+                    "id": "call_3",
+                    "error": "Invalid JSON",
+                    "type": "invalid_tool_call",
+                }
+            ],
+        ),
+    ]
+    result = get_buffer_string(messages, format="xml")
+    assert "<tool_call" in result
+    assert "calc" in result
+    assert "<invalid_tool_call" in result
+    assert "search" in result
+
+
 def test_get_buffer_string_xml_empty_messages_list() -> None:
     """Test XML format with empty messages list."""
     messages: list[BaseMessage] = []
