@@ -158,16 +158,16 @@ class CurveStyle(Enum):
 
 @dataclass
 class NodeStyles:
-    """Schema for Hexadecimal color codes for different node types.
+    """Mermaid style strings for different node types.
 
     Args:
-        default: The default color code.
-        first: The color code for the first node.
-        last: The color code for the last node.
+        default: The default style string.
+        first: The style string for the first node.
+        last: The style string for the last node.
     """
 
-    default: str = "fill:#f2f0ff,line-height:1.2"
-    first: str = "fill-opacity:0"
+    default: str = "fill:#f2f0ff,line-height:1.2,color:#333"
+    first: str = "fill:#fff"
     last: str = "fill:#bfb6fc"
 
 

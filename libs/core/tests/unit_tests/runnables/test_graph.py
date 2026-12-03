@@ -14,7 +14,13 @@ from langchain_core.output_parsers.xml import XMLOutputParser
 from langchain_core.prompts.prompt import PromptTemplate
 from langchain_core.runnables import RunnableConfig
 from langchain_core.runnables.base import Runnable
-from langchain_core.runnables.graph import Edge, Graph, MermaidDrawMethod, Node
+from langchain_core.runnables.graph import (
+    Edge,
+    Graph,
+    MermaidDrawMethod,
+    Node,
+    NodeStyles,
+)
 from langchain_core.runnables.graph_mermaid import (
     _render_mermaid_using_api,
     _to_safe_id,
@@ -769,3 +775,17 @@ def test_graph_mermaid_metadata_labels() -> None:
     )
     assert "\tsub(sub)\n" in mermaid
     assert "__subagents" not in mermaid
+
+
+def test_node_styles_defaults_are_readable_in_dark_themes() -> None:
+    """Default node styles carry a text color and a fill on every node.
+
+    Mermaid applies the ``default`` class to every node, including those marked
+    ``:::first`` and ``:::last``. A text color set only on ``default`` would
+    otherwise render dark labels on transparent/light boxes and be unreadable
+    in dark Mermaid themes.
+    """
+    styles = NodeStyles()
+    assert "color:" in styles.default
+    assert styles.first.startswith("fill:")
+    assert styles.last.startswith("fill:")
