@@ -1673,6 +1673,12 @@ def convert_to_openai_messages(
             oai_msg["tool_calls"] = _convert_to_openai_tool_calls(message.tool_calls)
         if message.additional_kwargs.get("refusal"):
             oai_msg["refusal"] = message.additional_kwargs["refusal"]
+        if (
+            isinstance(message, AIMessage)
+            and not message.tool_calls
+            and "function_call" in message.additional_kwargs
+        ):
+            oai_msg["function_call"] = message.additional_kwargs["function_call"]
         if isinstance(message, ToolMessage):
             oai_msg["tool_call_id"] = message.tool_call_id
         if include_id and message.id:
