@@ -164,11 +164,11 @@ def _format_content_block_xml(block: dict[str, Any]) -> str | None:
         text = block.get("text", "")
         return escape(text) if text else None
 
-    # Reasoning blocks
-    if block_type == "reasoning":
-        reasoning = block.get("reasoning", "")
-        if reasoning:
-            return f"<reasoning>{escape(reasoning)}</reasoning>"
+    # Reasoning / thinking blocks
+    if block_type in ("reasoning", "thinking"):
+        text = block.get(block_type, "")
+        if text:
+            return f"<{block_type}>{escape(text)}</{block_type}>"
         return None
 
     # Image blocks (URL only, base64 already filtered)
@@ -356,9 +356,10 @@ def get_buffer_string(
         - AI messages with tool calls use nested structure with `<content>` and
             `<tool_call>` elements.
         - For multi-modal content (list of content blocks), supported block types
-            are: `text`, `reasoning`, `image` (URL/file_id only), `image_url`
-            (OpenAI-style, URL only), `audio` (URL/file_id only), `video` (URL/file_id
-            only), `text-plain`, `server_tool_call`, and `server_tool_result`.
+            are: `text`, `reasoning`, `thinking`, `image` (URL/file_id only),
+            `image_url` (OpenAI-style, URL only), `audio` (URL/file_id only),
+            `video` (URL/file_id only), `text-plain`, `server_tool_call`, and
+            `server_tool_result`.
         - Content blocks with base64-encoded data are skipped (including blocks
             with `base64` field or `data:` URLs).
         - Unknown block types are skipped.

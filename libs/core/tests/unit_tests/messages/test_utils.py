@@ -2489,6 +2489,58 @@ def test_get_buffer_string_xml_reasoning_block() -> None:
     assert "The answer is 42." in result
 
 
+def test_get_buffer_string_xml_thinking_block() -> None:
+    """Test XML format with thinking content block (Anthropic extended thinking)."""
+    messages: list[BaseMessage] = [
+        AIMessage(
+            content=[
+                {
+                    "type": "thinking",
+                    "thinking": "I should consider the weather.",
+                    "signature": "sig123",
+                },
+                {"type": "text", "text": "The weather is nice today."},
+            ]
+        ),
+    ]
+    result = get_buffer_string(messages, format="xml")
+    assert "<thinking>I should consider the weather.</thinking>" in result
+    assert "The weather is nice today." in result
+    # signature should NOT be rendered
+    assert "sig123" not in result
+
+
+def test_get_buffer_string_xml_thinking_empty() -> None:
+    """Test XML format with an empty thinking content block."""
+    messages: list[BaseMessage] = [
+        AIMessage(
+            content=[
+                {"type": "thinking", "thinking": ""},
+                {"type": "text", "text": "Answer."},
+            ]
+        ),
+    ]
+    result = get_buffer_string(messages, format="xml")
+    assert "<thinking>" not in result
+    assert "Answer." in result
+
+
+def test_get_buffer_string_xml_thinking_escaping() -> None:
+    """Test XML escaping in thinking content blocks."""
+    messages: list[BaseMessage] = [
+        AIMessage(
+            content=[
+                {"type": "thinking", "thinking": "Is 5 < 10 & 10 > 5?"},
+                {"type": "text", "text": "Yes."},
+            ]
+        ),
+    ]
+    result = get_buffer_string(messages, format="xml")
+    assert "&lt;" in result
+    assert "&amp;" in result
+    assert "&gt;" in result
+
+
 def test_get_buffer_string_xml_text_plain_block() -> None:
     """Test XML format with text-plain content block."""
     messages: list[BaseMessage] = [
