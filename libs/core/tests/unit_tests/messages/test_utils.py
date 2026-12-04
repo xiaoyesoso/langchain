@@ -3255,3 +3255,99 @@ def test_messages_equal_ignoring_ids_leaves_inputs_unchanged() -> None:
     message = HumanMessage("hi", id="a")
     messages_equal_ignoring_ids(message, HumanMessage("hi"))
     assert message.id == "a"
+
+
+def test_convert_to_openai_messages_filters_v1_tool_blocks() -> None:
+    """Filter v1 tool blocks from OpenAI message content.
+
+    V1 tool_call / invalid_tool_call / tool_call_chunk blocks must not
+    leak into the ``content`` field of the exported OpenAI message dict.
+
+    ``tool_call`` blocks are already mirrored on ``AIMessage.tool_calls``, so
+    they are extracted to the ``tool_calls`` field and dropped from content.
+    ``invalid_tool_call`` and ``tool_call_chunk`` blocks have no OpenAI Chat
+    Completions equivalent and are simply dropped from content.
+    """
+    # tool_call block: extracted to tool_calls, NOT in content
+    ai = AIMessage(
+        content_blocks=[
+            {"type": "text", "text": "Let me search"},
+            {
+                "type": "tool_call",
+                "name": "search",
+                "args": {"q": "test"},
+                "id": "tc_1",
+            },
+        ]
+    )
+    result = convert_to_openai_messages([ai])
+    assert result[0]["tool_calls"] == [
+        {
+            "type": "function",
+            "id": "tc_1",
+            "function": {"name": "search", "arguments": '{"q": "test"}'},
+        }
+    ]
+    # Content should only contain the text block (joined as a string)
+    assert result[0]["content"] == "Let me search"
+
+    # invalid_tool_call block: dropped from content, not in tool_calls
+    ai_invalid = AIMessage(
+        content=[
+            {"type": "text", "text": "Bad call"},
+            {
+                "type": "invalid_tool_call",
+                "name": "search",
+                "args": "invalid",
+                "id": "tc_2",
+                "error": "bad args",
+            },
+        ]
+    )
+    result_invalid = convert_to_openai_messages([ai_invalid])
+    assert "tool_calls" not in result_invalid[0]
+    assert result_invalid[0]["content"] == "Bad call"
+
+    # tool_call_chunk block: dropped from content
+    ai_chunk = AIMessage(
+        content=[
+            {"type": "text", "text": "Streaming"},
+            {
+                "type": "tool_call_chunk",
+                "name": "search",
+                "args": '{"q":',
+                "id": "tc_3",
+                "index": 0,
+            },
+        ]
+    )
+    result_chunk = convert_to_openai_messages([ai_chunk])
+    assert "tool_calls" not in result_chunk[0]
+    assert result_chunk[0]["content"] == "Streaming"
+
+    # pass_through_unknown_blocks=False should not raise for tool_call
+    result_strict = convert_to_openai_messages([ai], pass_through_unknown_blocks=False)
+    assert result_strict[0]["content"] == "Let me search"
+
+    # Multiple tool_call blocks
+    ai_multi = AIMessage(
+        content_blocks=[
+            {"type": "text", "text": "Multiple"},
+            {
+                "type": "tool_call",
+                "name": "search",
+                "args": {"q": "a"},
+                "id": "tc_a",
+            },
+            {
+                "type": "tool_call",
+                "name": "calc",
+                "args": {"x": 1},
+                "id": "tc_b",
+            },
+        ]
+    )
+    result_multi = convert_to_openai_messages([ai_multi])
+    assert len(result_multi[0]["tool_calls"]) == 2
+    assert result_multi[0]["content"] == "Multiple"
+

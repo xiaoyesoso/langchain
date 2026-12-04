@@ -1917,6 +1917,22 @@ def convert_to_openai_messages(
                         )
                     if pass_through_unknown_blocks:
                         content.append(block)
+                elif block.get("type") == "tool_call":
+                    # LangChain v1 tool_call blocks are already extracted to
+                    # the ``tool_calls`` attribute on the AIMessage, so they
+                    # must not also appear in the ``content`` field.
+                    if not any(
+                        tool_call["id"] == block.get("id")
+                        for tool_call in cast("AIMessage", message).tool_calls
+                    ):
+                        oai_msg["tool_calls"] = oai_msg.get("tool_calls", [])
+                        oai_msg["tool_calls"].append(
+                            _convert_to_openai_tool_calls([cast("ToolCall", block)])[0]
+                        )
+                elif block.get("type") in {"invalid_tool_call", "tool_call_chunk"}:
+                    # These v1 block types have no OpenAI Chat Completions
+                    # equivalent and must not leak into the ``content`` field.
+                    pass
                 elif block.get("type") == "tool_result":
                     if missing := [
                         k for k in ("content", "tool_use_id") if k not in block
@@ -2490,3 +2506,4 @@ def _approximate_token_counter(messages: Sequence[BaseMessage]) -> int:
 _TOKEN_COUNTER_SHORTCUTS = {
     "approximate": _approximate_token_counter,
 }
+
